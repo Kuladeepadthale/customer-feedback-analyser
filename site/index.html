@@ -1,0 +1,333 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Customer feedback analyser</title>
+<meta name="claude:search" content="A web app that reads customer reviews and shows how customers feel and what unhappy customers complain about. Upload a CSV of feedback or load a sample, then see the share of negative, neutral and positive reviews, complaint topics found by clustering, a monthly trend and a searchable table. Runs a small neural network in the browser. Also called a sentiment analysis dashboard or review analytics tool.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Literata:opsz,wght@7..72,400;7..72,600;7..72,700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0f1217);--ink:light-dark(#10131a,#e8eaee);--soft:light-dark(#5b616d,#a3a9b4);--line:light-dark(#e3e5ea,#262b34);--card:light-dark(#f6f7f9,#161a21);--neg:light-dark(#c1121f,#ff5a63);--pos:light-dark(#0b4f8a,#5aa9ff);--neu:light-dark(#9aa0aa,#6b7280)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Literata,Georgia,serif;overflow-x:clip}
+h1,h2,h3{line-height:1.08;margin:0 0 .4em;font-weight:600}
+button,select,input,textarea{font:inherit;color:inherit}
+button{min-height:44px;padding:0 16px;border:1px solid var(--line);background:var(--bg);border-radius:8px;cursor:pointer}
+button:hover{border-color:var(--ink)}button.main{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+:focus-visible{outline:3px solid var(--pos);outline-offset:2px}
+.wrap{max-width:1240px;margin:0 auto;padding:0 20px}
+.scroll{overflow-x:auto}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:7em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:6.5em;margin-inline-start:-7em;color:var(--soft)}.stack td:empty{display:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<style>
+header{border-bottom:1px solid var(--line)}
+header .wrap{display:flex;flex-wrap:wrap;gap:8px 24px;align-items:baseline;justify-content:space-between;padding-top:22px;padding-bottom:14px}
+header h1{font-size:clamp(26px,4vw,40px);margin:0}
+header p{margin:0;color:var(--soft);max-width:60ch}
+</style>
+<header><div class="wrap">
+  <h1>Customer feedback analyser</h1>
+  <p>Find out how customers feel and what unhappy customers complain about. Everything runs in your browser.</p>
+</div></header>
+
+<style>
+.top{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.5fr);gap:28px;padding-block:26px}
+@media(max-width:860px){.top{grid-template-columns:minmax(0,1fr)}}
+.in{background:var(--card);border-radius:12px;padding:18px;display:grid;gap:14px;align-content:start}
+.in h2{font-size:20px}
+.drop{border:2px dashed var(--line);border-radius:10px;padding:18px;text-align:center;cursor:pointer}
+.drop.over{border-color:var(--pos)}
+.drop input{display:none}
+.row{display:flex;flex-wrap:wrap;gap:8px}
+textarea{width:100%;min-height:96px;padding:10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);font-size:16px;resize:vertical}
+.note{font-size:13px;color:var(--soft);margin:0}
+#status{font-size:14px;color:var(--soft);min-height:1.5em;margin:0}
+.find h2{font-size:clamp(26px,3.6vw,44px);margin-bottom:14px}
+.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:16px}
+.kpis div{border-top:3px solid var(--line);padding-top:6px}
+.kpis b{display:block;font-size:clamp(24px,3vw,34px);font-weight:700;line-height:1.1}
+.kpis span{font-size:14px;color:var(--soft)}
+.kpis .n{border-color:var(--neg)}.kpis .p{border-color:var(--pos)}.kpis .u{border-color:var(--neu)}
+.split{display:flex;height:34px;border-radius:6px;overflow:hidden;background:var(--line)}
+.split i{display:block;height:100%}
+.legend{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:14px;color:var(--soft);margin-top:8px}
+.tryone{margin-top:22px;border-top:1px solid var(--line);padding-top:16px}
+.tryone h3{font-size:19px}
+.tryone input{width:100%;min-height:44px;padding:0 12px;border:1px solid var(--line);border-radius:8px;background:var(--bg);font-size:16px}
+.prob{display:grid;grid-template-columns:5.5em minmax(0,1fr) 3.2em;gap:10px;align-items:center;font-size:14px;margin:6px 0}
+.prob .bar{height:14px;background:var(--line);border-radius:4px;overflow:hidden}.prob .bar i{display:block;height:100%}
+#oneLabel{font-size:20px;font-weight:600;margin:10px 0 2px}
+.legend s{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px;text-decoration:none}
+</style>
+<section class="wrap top">
+  <div class="in">
+    <h2>1. Choose feedback</h2>
+    <label class="drop" id="drop" for="file">
+      <input type="file" id="file" accept=".csv,.txt,text/csv,text/plain">
+      <strong>Upload a CSV file</strong><br><span class="note">Needs a column called text, review or comment. A date column adds the monthly trend.</span>
+    </label>
+    <div class="row">
+      <button id="s-restaurant">Sample: restaurant</button>
+      <button id="s-app">Sample: grocery app</button>
+    </div>
+    <div>
+      <label for="paste" class="note">Or paste reviews, one per line</label>
+      <textarea id="paste" placeholder="The staff were rude and we waited an hour.&#10;Lovely food, will come again!"></textarea>
+    </div>
+    <button class="main" id="run">Analyse pasted reviews</button>
+    <p id="status" role="status"></p>
+  </div>
+  <div class="find">
+    <h2 id="headline">Loading the model…</h2>
+    <div class="kpis">
+      <div><b id="k-all">–</b><span>reviews</span></div>
+      <div class="n"><b id="k-neg">–</b><span>negative</span></div>
+      <div class="u"><b id="k-neu">–</b><span>neutral</span></div>
+      <div class="p"><b id="k-pos">–</b><span>positive</span></div>
+    </div>
+    <div class="split" id="split" aria-hidden="true"></div>
+    <div class="legend"><span><s style="background:var(--neg)"></s>negative</span><span><s style="background:var(--neu)"></s>neutral</span><span><s style="background:var(--pos)"></s>positive</span></div>
+    <p class="note" id="source" style="margin-top:12px"></p>
+    <div class="tryone">
+      <h3>Try one review</h3>
+      <input id="one" value="The food was tasty but the waiter was rude and the bill was too high." aria-label="One review">
+      <p id="oneLabel"></p>
+      <div id="oneProbs"></div>
+    </div>
+  </div>
+</section>
+
+<style>
+.two{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:28px;padding-block:8px 26px;border-top:1px solid var(--line);padding-top:24px}
+@media(max-width:860px){.two{grid-template-columns:minmax(0,1fr)}}
+.two h2{font-size:24px}
+.topic{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;padding:10px 0;border-bottom:1px solid var(--line);cursor:pointer}
+.topic:hover,.topic.on{background:var(--card)}
+.topic input{border:0;background:transparent;font-weight:600;font-size:17px;padding:2px 4px;border-radius:4px;width:100%}
+.topic input:focus{background:var(--bg);outline:2px solid var(--pos)}
+.topic .bar{grid-column:1/-1;height:10px;background:var(--line);border-radius:5px;overflow:hidden}
+.topic .bar i{display:block;height:100%;background:var(--neg)}
+.topic q{grid-column:1/-1;font-size:14px;color:var(--soft);quotes:none}
+.topic b{font-size:15px}
+.month{display:grid;grid-template-columns:5.5em minmax(0,1fr) 3.2em;gap:10px;align-items:center;font-size:14px;margin:6px 0}
+.month .bar{height:18px;background:var(--line);border-radius:4px;overflow:hidden}
+.month .bar i{display:block;height:100%;background:var(--neg)}
+.month b{text-align:right}
+</style>
+<section class="wrap two">
+  <div>
+    <h2>2. What unhappy customers complain about</h2>
+    <p class="note">Complaints grouped by meaning, without any labels. Click a topic to read its reviews; click its name to rename it.</p>
+    <div id="topics"></div>
+  </div>
+  <div>
+    <h2>Negative share by month</h2>
+    <div id="trend"><p class="note">Add a date column to see the trend.</p></div>
+  </div>
+</section>
+
+<style>
+.tbl{border-top:1px solid var(--line);padding-block:24px}
+.tbl h2{font-size:24px}
+.tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px}
+.tools input,.tools select{min-height:44px;padding:0 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);font-size:16px}
+.tools input{flex:1 1 200px}
+table{width:100%;border-collapse:collapse}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:14px;color:var(--soft);font-weight:600}
+td.c{white-space:nowrap}
+.chip{display:inline-block;padding:1px 8px;border-radius:99px;font-size:13px;color:#fff}
+.chip.negative{background:var(--neg)}.chip.positive{background:var(--pos)}.chip.neutral{background:var(--neu)}
+</style>
+<section class="wrap tbl">
+  <h2>3. Read the reviews</h2>
+  <div class="tools">
+    <input id="q" type="search" placeholder="Search reviews" aria-label="Search reviews">
+    <select id="fs" aria-label="Sentiment"><option value="">All sentiments</option><option>negative</option><option>neutral</option><option>positive</option></select>
+    <select id="ft" aria-label="Topic"><option value="">All topics</option></select>
+    <button id="copy">Copy results as CSV</button>
+  </div>
+  <p class="note" id="count"></p>
+  <div class="scroll"><table class="stack"><thead><tr><th>Date</th><th>Review</th><th>Sentiment</th><th>Confidence</th><th>Topic</th></tr></thead><tbody id="rows"></tbody></table></div>
+</section>
+
+<style>
+.one{border-top:1px solid var(--line);padding-block:24px}
+.one h2{font-size:24px}
+.one p{max-width:75ch}
+</style>
+<section class="wrap one">
+  <div>
+    <h2>About the model</h2>
+    <p class="note" id="about" style="font-size:15px"></p>
+  </div>
+</section>
+
+<style>footer{border-top:1px solid var(--line);padding:18px 0 40px;color:var(--soft);font-size:13px}</style>
+<footer><div class="wrap">The two samples are fictional businesses with made-up reviews. Your files are read only inside this page and are not uploaded anywhere.</div></footer>
+
+<script src="model.js"></script>
+<script src="engine.js"></script>
+<script src="samples.js"></script>
+<script>
+{
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const pct = x => Math.round(x * 100) + "%";
+const MAX_ROWS = 5000;
+let A = null, data = [], topicInfo = [], names = {}, sourceLabel = "", state = { src: "restaurant", paste: "", one: "" };
+
+// ---------- CSV ----------
+function parseCSV(text) {
+  text = text.replace(/^\uFEFF/, "");
+  const rows = []; let row = [], f = "", q = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (q) { if (c === '"') { if (text[i + 1] === '"') { f += '"'; i++; } else q = false; } else f += c; }
+    else if (c === '"') q = true;
+    else if (c === ",") { row.push(f); f = ""; }
+    else if (c === "\n" || c === "\r") { if (c === "\r" && text[i + 1] === "\n") i++; row.push(f); rows.push(row); row = []; f = ""; }
+    else f += c;
+  }
+  if (f || row.length) { row.push(f); rows.push(row); }
+  return rows.filter(r => r.some(x => x.trim()));
+}
+function toRecords(text, isCsv) {
+  if (!isCsv) return text.split(/\r?\n/).map(t => t.trim()).filter(Boolean).map(t => ({ text: t, date: "" }));
+  const rows = parseCSV(text); if (!rows.length) return [];
+  const head = rows[0].map(h => h.trim().toLowerCase());
+  let ti = head.findIndex(h => ["text", "review", "reviews", "comment", "comments", "feedback", "message", "body", "content", "review_text"].includes(h));
+  let di = head.findIndex(h => ["date", "created", "created_at", "time", "timestamp", "review_date"].includes(h));
+  if (ti < 0) {                                   // no known header: use the column with the longest values
+    const len = head.map((_, j) => rows.slice(1, 50).reduce((s, r) => s + (r[j] || "").length, 0));
+    ti = len.indexOf(Math.max(...len));
+  }
+  return rows.slice(1).map(r => ({ text: (r[ti] || "").trim(), date: di >= 0 ? (r[di] || "").trim() : "" })).filter(r => r.text);
+}
+const monthOf = d => { const m = /^(\d{4})[-/](\d{1,2})/.exec(d) || /(\d{1,2})[-/](\d{1,2})[-/](\d{4})/.exec(d); if (!m) return ""; return m[3] ? `${m[3]}-${m[2].padStart(2, "0")}` : `${m[1]}-${m[2].padStart(2, "0")}`; };
+
+// ---------- analyse ----------
+async function analyse(records, label) {
+  if (!A) return;
+  if (records.length > MAX_ROWS) records = records.slice(0, MAX_ROWS);
+  if (!records.length) { $("status").textContent = "No reviews found. Check that the file has a text column."; return; }
+  sourceLabel = label; names = {};
+  for (let i = 0; i < records.length; i++) {
+    const r = A.sentiment(records[i].text);
+    records[i].sentiment = r.label; records[i].confidence = r.confidence; records[i].topic = -1;
+    if (i % 200 === 199) { $("status").textContent = `Analysing ${i + 1} of ${records.length}…`; await new Promise(r => setTimeout(r)); }
+  }
+  const neg = records.filter(r => r.sentiment === "negative");
+  const T = A.topics(neg.map(r => r.text));
+  neg.forEach((r, i) => r.topic = T.assign[i]);
+  topicInfo = T.topics.map((t, i) => ({ ...t, id: i })).sort((a, b) => b.size - a.size);
+  data = records;
+  $("status").textContent = `Done: ${records.length} reviews analysed.` + (records.length === MAX_ROWS ? ` Only the first ${MAX_ROWS} were used.` : "");
+  render();
+}
+const topicName = id => names[id] || (topicInfo.find(t => t.id === id)?.words.slice(0, 3).join(", ") ?? "");
+
+function render() {
+  const n = data.length, c = { negative: 0, neutral: 0, positive: 0 };
+  data.forEach(r => c[r.sentiment]++);
+  const neg = c.negative / n, top = topicInfo[0];
+  $("headline").textContent = top ? `${pct(neg)} of customers are unhappy. Top complaint: ${topicName(top.id)}.` : `${pct(neg)} of customers are unhappy.`;
+  $("k-all").textContent = n; $("k-neg").textContent = pct(neg); $("k-neu").textContent = pct(c.neutral / n); $("k-pos").textContent = pct(c.positive / n);
+  $("split").innerHTML = ["negative", "neutral", "positive"].map(s => `<i style="width:${c[s] / n * 100}%;background:var(--${s.slice(0, 3)})"></i>`).join("");
+  $("source").textContent = sourceLabel;
+  const nneg = c.negative || 1;
+  $("topics").innerHTML = topicInfo.length ? topicInfo.map(t => `<div class="topic" data-id="${t.id}">
+      <input value="${esc(topicName(t.id))}" aria-label="Topic name" data-id="${t.id}"><b>${t.size} · ${pct(t.size / nneg)}</b>
+      <div class="bar"><i style="width:${t.size / nneg * 100}%"></i></div><q>${esc(t.examples[0] || "")}</q></div>`).join("")
+    : `<p class="note">No negative reviews found.</p>`;
+  const months = {};
+  data.forEach(r => { const m = monthOf(r.date); if (m) { months[m] = months[m] || [0, 0]; months[m][0]++; if (r.sentiment === "negative") months[m][1]++; } });
+  const keys = Object.keys(months).sort();
+  const MN = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  $("trend").innerHTML = keys.length ? keys.map(k => { const [y, m] = k.split("-"), s = months[k][1] / months[k][0];
+      return `<div class="month"><span>${MN[+m - 1]} ${y}</span><div class="bar"><i style="width:${s * 100}%"></i></div><b>${pct(s)}</b></div>`; }).join("")
+      + `<p class="note">Share of each month's reviews that are negative.</p>`
+    : `<p class="note">Add a date column to see the trend.</p>`;
+  $("ft").innerHTML = `<option value="">All topics</option>` + topicInfo.map(t => `<option value="${t.id}">${esc(topicName(t.id))}</option>`).join("");
+  table();
+}
+
+function table() {
+  const q = $("q").value.trim().toLowerCase(), fs = $("fs").value, ft = $("ft").value;
+  const rows = data.filter(r => (!fs || r.sentiment === fs) && (ft === "" || String(r.topic) === ft) && (!q || r.text.toLowerCase().includes(q)));
+  $("count").textContent = `${rows.length} of ${data.length} reviews` + (rows.length > 300 ? " (showing the first 300)" : "");
+  $("rows").innerHTML = rows.slice(0, 300).map(r => `<tr><td class="c">${esc(r.date)}</td><td>${esc(r.text)}</td>
+    <td><span class="chip ${r.sentiment}">${r.sentiment}</span></td><td>${pct(r.confidence)}</td><td>${r.topic >= 0 ? esc(topicName(r.topic)) : ""}</td></tr>`).join("");
+}
+
+function one() {
+  if (!A) return;
+  const r = A.sentiment($("one").value);
+  $("oneLabel").textContent = $("one").value.trim() ? `${r.label[0].toUpperCase() + r.label.slice(1)} (${pct(r.confidence)} sure)` : "";
+  $("oneProbs").innerHTML = A.labels.map((l, i) => `<div class="prob"><span>${l}</span><div class="bar"><i style="width:${r.probs[i] * 100}%;background:var(--${l.slice(0, 3)})"></i></div><b>${pct(r.probs[i])}</b></div>`).join("");
+}
+
+function save() { state.paste = $("paste").value; state.one = $("one").value; state.names = names; }
+window.claude?.hot?.snapshot?.(() => (save(), state));
+
+function loadSample(key) {
+  state.src = key;
+  const label = key === "restaurant" ? "Sample: Spice Route Kitchen, a fictional restaurant chain (July to December 2026)." : "Sample: QuickCart, a fictional grocery delivery app (September to December 2026).";
+  analyse(toRecords(window.FEEDBACK_SAMPLES[key], true), label);
+}
+
+// ---------- events ----------
+$("s-restaurant").onclick = () => loadSample("restaurant");
+$("s-app").onclick = () => loadSample("app");
+$("run").onclick = () => { state.src = "paste"; save(); analyse(toRecords($("paste").value, false), "Your pasted reviews."); };
+function readFile(f) {
+  if (!f) return;
+  const rd = new FileReader();
+  rd.onload = () => { state.src = "file"; analyse(toRecords(rd.result, /\.csv$/i.test(f.name) || /,/.test(String(rd.result).split("\n")[0])), `Your file: ${f.name}`); };
+  rd.readAsText(f);
+}
+$("file").onchange = e => readFile(e.target.files[0]);
+const drop = $("drop");
+["dragenter", "dragover"].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add("over"); }));
+["dragleave", "drop"].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove("over"); }));
+drop.addEventListener("drop", e => readFile(e.dataTransfer.files[0]));
+$("q").oninput = table; $("fs").onchange = table; $("ft").onchange = table;
+$("topics").addEventListener("click", e => { const t = e.target.closest(".topic"); if (!t || e.target.tagName === "INPUT") return; $("ft").value = t.dataset.id; table(); $("rows").closest("section").scrollIntoView({ behavior: "smooth" }); });
+$("topics").addEventListener("change", e => { if (e.target.tagName === "INPUT") { names[+e.target.dataset.id] = e.target.value.trim(); render(); } });
+$("one").oninput = one;
+$("copy").onclick = async () => {
+  const q = v => `"${String(v).replace(/"/g, '""')}"`;
+  const csv = ["date,text,sentiment,confidence,topic"].concat(data.map(r => [r.date, r.text, r.sentiment, r.confidence.toFixed(3), r.topic >= 0 ? topicName(r.topic) : ""].map(q).join(","))).join("\n");
+  try { await navigator.clipboard.writeText(csv); $("copy").textContent = "Copied"; } catch { $("copy").textContent = "Copy not allowed here"; }
+  setTimeout(() => $("copy").textContent = "Copy results as CSV", 2000);
+};
+
+// ---------- start ----------
+function start(saved) {
+  try { A = new FeedbackEngine.Analyser(window.FEEDBACK_MODEL); }
+  catch (err) { $("headline").textContent = "The model could not load."; return; }
+  const i = A.info;
+  $("about").textContent = `A small neural network (a convolutional network over pretrained GloVe word vectors) trained on ${i.trainedOn}. ` +
+    `Macro F1: ${i.tweetMacroF1} on the TweetEval test tweets and ${i.reviewMacroF1} on held-out product review sentences. ` +
+    `It catches most clear complaints but misses some factual ones, such as "we waited 40 minutes", and mixed reviews often come out neutral. ` +
+    `Topics come from k-means clustering of word-vector averages of the negative reviews. The full project fine-tunes DistilBERT on Yelp reviews for higher accuracy.`;
+  if (saved && saved.src) {
+    state = { ...state, ...saved };
+    $("paste").value = saved.paste || ""; if (saved.one) $("one").value = saved.one;
+  }
+  one();
+  if (state.src === "paste" && state.paste) analyse(toRecords(state.paste, false), "Your pasted reviews.").then(() => { names = saved?.names || {}; render(); });
+  else loadSample(state.src === "app" ? "app" : "restaurant");
+}
+window.claude?.hot?.ready ? window.claude.hot.ready(start) : start(window.claude?.hot?.data ?? {});
+}
+</script>
+</body>
+</html>
